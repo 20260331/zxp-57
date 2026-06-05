@@ -1,0 +1,11 @@
+dist
+node_modules
+prompts.md
+temp.md
+coverage
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+backend/*.db
