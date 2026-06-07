@@ -367,6 +367,7 @@ body {
 .badge-green { background: #dcfce7; color: #166534; }
 .badge-yellow { background: #fef3c7; color: #92400e; }
 .badge-red { background: #fee2e2; color: #991b1b; }
+.badge-orange { background: #ffedd5; color: #c2410c; }
 .badge-purple { background: #f3e8ff; color: #6b21a8; }
 
 .actions {
@@ -653,5 +654,10 @@ body {
 
 .detail-value.overdue {
   color: var(--danger);
+  font-weight: 600;
+}
+
+.detail-value.soon-expiring {
+  color: var(--warning);
   font-weight: 600;
 }

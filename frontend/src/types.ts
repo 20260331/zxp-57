@@ -44,6 +44,8 @@ export interface BorrowRecord {
   username: string;
   approver_name: string | null;
   is_overdue: boolean;
+  is_soon_expiring: boolean;
+  days_until_return: number | null;
 }
 
 export interface StatsOverview {
@@ -53,4 +55,5 @@ export interface StatsOverview {
   pending_approvals: number;
   overdue_count: number;
   active_borrows: number;
+  soon_expiring_count: number;
 }

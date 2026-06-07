@@ -7,7 +7,8 @@ import Modal from '../components/Modal';
 export default function Track() {
   const [overdueList, setOverdueList] = useState<BorrowRecord[]>([]);
   const [borrowedList, setBorrowedList] = useState<BorrowRecord[]>([]);
-  const [tab, setTab] = useState<'overdue' | 'borrowed'>('overdue');
+  const [soonList, setSoonList] = useState<BorrowRecord[]>([]);
+  const [tab, setTab] = useState<'overdue' | 'soon' | 'borrowed'>('overdue');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<BorrowRecord | null>(null);
 
@@ -18,12 +19,14 @@ export default function Track() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [overdueRes, borrowedRes] = await Promise.all([
+      const [overdueRes, borrowedRes, soonRes] = await Promise.all([
         api.get('/borrow', { params: { status: 'overdue' } }),
         api.get('/borrow', { params: { status: 'borrowed' } }),
+        api.get('/borrow', { params: { status: 'soon' } }),
       ]);
       setOverdueList(overdueRes.data);
       setBorrowedList(borrowedRes.data);
+      setSoonList(soonRes.data);
     } finally {
       setLoading(false);
     }
@@ -40,7 +43,7 @@ export default function Track() {
     }
   };
 
-  const displayList = tab === 'overdue' ? overdueList : borrowedList;
+  const displayList = tab === 'overdue' ? overdueList : tab === 'soon' ? soonList : borrowedList;
 
   if (loading) return <div className="loading"><div className="spinner"></div>加载中...</div>;
 
@@ -55,6 +58,10 @@ export default function Track() {
         <div className="stat-card" style={{ borderLeft: '4px solid #dc2626' }}>
           <div className="stat-value stat-danger">{overdueList.length}</div>
           <div className="stat-label">逾期未还</div>
+        </div>
+        <div className="stat-card" style={{ borderLeft: '4px solid #c2410c' }}>
+          <div className="stat-value" style={{ color: '#c2410c' }}>{soonList.length}</div>
+          <div className="stat-label">即将到期</div>
         </div>
         <div className="stat-card" style={{ borderLeft: '4px solid #2563eb' }}>
           <div className="stat-value stat-primary">{borrowedList.length}</div>
@@ -78,6 +85,13 @@ export default function Track() {
             逾期未还 ({overdueList.length})
           </button>
           <button
+            className={`btn btn-sm ${tab === 'soon' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setTab('soon')}
+            style={{ background: tab === 'soon' ? undefined : 'transparent', border: 'none' }}
+          >
+            即将到期 ({soonList.length})
+          </button>
+          <button
             className={`btn btn-sm ${tab === 'borrowed' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setTab('borrowed')}
             style={{ background: tab === 'borrowed' ? undefined : 'transparent', border: 'none' }}
@@ -89,8 +103,8 @@ export default function Track() {
 
       {displayList.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-icon">{tab === 'overdue' ? '🎉' : '💻'}</div>
-          <p>{tab === 'overdue' ? '太棒了！没有逾期设备' : '暂无正在借用的设备'}</p>
+          <div className="empty-icon">{tab === 'overdue' ? '🎉' : tab === 'soon' ? '✅' : '💻'}</div>
+          <p>{tab === 'overdue' ? '太棒了！没有逾期设备' : tab === 'soon' ? '没有即将到期的设备' : '暂无正在借用的设备'}</p>
         </div>
       ) : (
         <table className="table">
@@ -103,37 +117,48 @@ export default function Track() {
               <th>用途</th>
               <th>借出时间</th>
               <th>应归还日期</th>
-              {tab === 'overdue' && <th>逾期天数</th>}
+              {(tab === 'overdue' || tab === 'soon') && <th>{tab === 'overdue' ? '逾期天数' : '剩余天数'}</th>}
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
-            {displayList.map((r) => (
-              <tr key={r.id} style={tab === 'overdue' ? { background: '#fef2f2' } : undefined}>
-                <td style={{ fontWeight: 500 }}>{r.equipment_name}</td>
-                <td>{r.equipment_category}</td>
-                <td>{r.user_name}</td>
-                <td>{r.user_department}</td>
-                <td style={{ maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.purpose}</td>
-                <td>{formatDateTime(r.borrowed_at)}</td>
-                <td style={tab === 'overdue' ? { color: '#dc2626', fontWeight: 600 } : undefined}>
-                  {formatDate(r.expected_return_date)}
-                </td>
-                {tab === 'overdue' && (
-                  <td>
-                    <span className="badge badge-red">
-                      {daysBetween(r.expected_return_date, new Date().toISOString())}天
-                    </span>
+            {displayList.map((r) => {
+              const rowBg = tab === 'overdue' ? '#fef2f2' : tab === 'soon' ? '#fffbeb' : undefined;
+              const dateColor = tab === 'overdue' ? '#dc2626' : tab === 'soon' ? '#c2410c' : undefined;
+              return (
+                <tr key={r.id} style={rowBg ? { background: rowBg } : undefined}>
+                  <td style={{ fontWeight: 500 }}>{r.equipment_name}</td>
+                  <td>{r.equipment_category}</td>
+                  <td>{r.user_name}</td>
+                  <td>{r.user_department}</td>
+                  <td style={{ maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.purpose}</td>
+                  <td>{formatDateTime(r.borrowed_at)}</td>
+                  <td style={dateColor ? { color: dateColor, fontWeight: 600 } : undefined}>
+                    {formatDate(r.expected_return_date)}
                   </td>
-                )}
-                <td>
-                  <div className="actions">
-                    <button className="btn btn-secondary btn-sm" onClick={() => setDetail(r)}>详情</button>
-                    <button className="btn btn-success btn-sm" onClick={() => returnItem(r)}>确认归还</button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  {tab === 'overdue' && (
+                    <td>
+                      <span className="badge badge-red">
+                        {daysBetween(r.expected_return_date, new Date().toISOString())}天
+                      </span>
+                    </td>
+                  )}
+                  {tab === 'soon' && (
+                    <td>
+                      <span className="badge badge-orange">
+                        {r.days_until_return === 0 ? '今日到期' : `${r.days_until_return}天`}
+                      </span>
+                    </td>
+                  )}
+                  <td>
+                    <div className="actions">
+                      <button className="btn btn-secondary btn-sm" onClick={() => setDetail(r)}>详情</button>
+                      <button className="btn btn-success btn-sm" onClick={() => returnItem(r)}>确认归还</button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -180,9 +205,10 @@ export default function Track() {
           </div>
           <div className="detail-row">
             <div className="detail-label">应归还日期</div>
-            <div className={`detail-value ${detail.is_overdue ? 'overdue' : ''}`}>
+            <div className={`detail-value ${detail.is_overdue ? 'overdue' : detail.is_soon_expiring ? 'soon-expiring' : ''}`}>
               {formatDate(detail.expected_return_date)}
               {detail.is_overdue && `（逾期 ${daysBetween(detail.expected_return_date, new Date().toISOString())} 天）`}
+              {detail.is_soon_expiring && (detail.days_until_return === 0 ? '（今日到期）' : `（还有 ${detail.days_until_return} 天到期）`)}
             </div>
           </div>
           {detail.approver_name && (

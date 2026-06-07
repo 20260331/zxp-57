@@ -78,15 +78,19 @@ export default function MyRequests() {
           </thead>
           <tbody>
             {list.map((r) => {
-              const badge = getStatusBadge(r.status, r.is_overdue);
+              const badge = getStatusBadge(r.status, r.is_overdue, r.is_soon_expiring);
               return (
-                <tr key={r.id}>
+                <tr key={r.id} style={r.is_soon_expiring ? { background: '#fffbeb' } : undefined}>
                   <td>{r.equipment_name}</td>
                   <td>{r.equipment_category}</td>
                   <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.purpose}</td>
                   <td>
                     {r.is_overdue ? (
                       <span className="badge badge-red">逾期 · {formatDate(r.expected_return_date)}</span>
+                    ) : r.is_soon_expiring ? (
+                      <span className="badge badge-orange">
+                        {r.days_until_return === 0 ? '今日到期' : `${r.days_until_return}天后到期`} · {formatDate(r.expected_return_date)}
+                      </span>
                     ) : formatDate(r.expected_return_date)}
                   </td>
                   <td><span className={`badge ${badge.className}`}>{badge.text}</span></td>
@@ -138,9 +142,10 @@ export default function MyRequests() {
           </div>
           <div className="detail-row">
             <div className="detail-label">预计归还</div>
-            <div className={`detail-value ${detail.is_overdue ? 'overdue' : ''}`}>
+            <div className={`detail-value ${detail.is_overdue ? 'overdue' : detail.is_soon_expiring ? 'soon-expiring' : ''}`}>
               {formatDate(detail.expected_return_date)}
               {detail.is_overdue && '（已逾期）'}
+              {detail.is_soon_expiring && (detail.days_until_return === 0 ? '（今日到期）' : `（还有 ${detail.days_until_return} 天到期）`)}
             </div>
           </div>
           {detail.actual_return_date && (
@@ -152,8 +157,8 @@ export default function MyRequests() {
           <div className="detail-row">
             <div className="detail-label">申请状态</div>
             <div className="detail-value">
-              <span className={`badge ${getStatusBadge(detail.status, detail.is_overdue).className}`}>
-                {getStatusBadge(detail.status, detail.is_overdue).text}
+              <span className={`badge ${getStatusBadge(detail.status, detail.is_overdue, detail.is_soon_expiring).className}`}>
+                {getStatusBadge(detail.status, detail.is_overdue, detail.is_soon_expiring).text}
               </span>
             </div>
           </div>

@@ -4,6 +4,8 @@ import { authMiddleware, adminMiddleware } from '../middleware/auth';
 
 const router = Router();
 
+const SOON_EXPIRING_DAYS = 3;
+
 function isOverdue(expectedReturnDate: string, status: string): boolean {
   if (status !== 'borrowed') return false;
   const today = new Date();
@@ -13,11 +15,32 @@ function isOverdue(expectedReturnDate: string, status: string): boolean {
   return expected < today;
 }
 
+function daysUntilReturn(expectedReturnDate: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expected = new Date(expectedReturnDate);
+  expected.setHours(0, 0, 0, 0);
+  return Math.ceil((expected.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function isSoonExpiring(expectedReturnDate: string, status: string): boolean {
+  if (status !== 'borrowed') return false;
+  if (isOverdue(expectedReturnDate, status)) return false;
+  const days = daysUntilReturn(expectedReturnDate);
+  return days >= 0 && days <= SOON_EXPIRING_DAYS;
+}
+
 function withDetails(rows: any[]) {
-  return rows.filter(r => r && r.id).map(row => ({
-    ...row,
-    is_overdue: isOverdue(row.expected_return_date || '', row.status || ''),
-  }));
+  return rows.filter(r => r && r.id).map(row => {
+    const overdue = isOverdue(row.expected_return_date || '', row.status || '');
+    const soon = !overdue && isSoonExpiring(row.expected_return_date || '', row.status || '');
+    return {
+      ...row,
+      is_overdue: overdue,
+      is_soon_expiring: soon,
+      days_until_return: row.expected_return_date ? daysUntilReturn(row.expected_return_date) : null,
+    };
+  });
 }
 
 const RECORD_JOIN_SQL = `
@@ -51,6 +74,9 @@ router.get('/', authMiddleware, (req, res) => {
   if (status) {
     if (status === 'overdue') {
       sql += " AND br.status = 'borrowed' AND br.expected_return_date < DATE('now')";
+    } else if (status === 'soon') {
+      sql += " AND br.status = 'borrowed' AND br.expected_return_date >= DATE('now') AND br.expected_return_date <= DATE('now', '+' || ? || ' days')";
+      params.push(SOON_EXPIRING_DAYS);
     } else {
       sql += ' AND br.status = ?';
       params.push(status);
@@ -209,6 +235,10 @@ router.get('/stats/overview', authMiddleware, adminMiddleware, (_req, res) => {
   const pendingApprovals = db.get("SELECT COUNT(*) as count FROM borrow_records WHERE status = 'pending'");
   const overdue = db.get(`SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowed' AND expected_return_date < DATE('now')`);
   const activeBorrows = db.get("SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowed'");
+  const soonExpiring = db.get(
+    `SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowed' AND expected_return_date >= DATE('now') AND expected_return_date <= DATE('now', '+' || ? || ' days')`,
+    [SOON_EXPIRING_DAYS]
+  );
 
   res.json({
     total_equipment: totalEquip.count,
@@ -217,6 +247,7 @@ router.get('/stats/overview', authMiddleware, adminMiddleware, (_req, res) => {
     pending_approvals: pendingApprovals.count,
     overdue_count: overdue.count,
     active_borrows: activeBorrows.count,
+    soon_expiring_count: soonExpiring.count,
   });
 });
 

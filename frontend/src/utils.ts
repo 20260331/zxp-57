@@ -1,8 +1,11 @@
-import { BorrowStatus } from '../types';
+import { BorrowStatus } from './types';
 
-export function getStatusBadge(status: BorrowStatus, isOverdue?: boolean): { text: string; className: string } {
+export function getStatusBadge(status: BorrowStatus, isOverdue?: boolean, isSoonExpiring?: boolean): { text: string; className: string } {
   if (isOverdue && status === 'borrowed') {
     return { text: '已逾期', className: 'badge-red' };
+  }
+  if (isSoonExpiring && status === 'borrowed') {
+    return { text: '即将到期', className: 'badge-orange' };
   }
   const map: Record<BorrowStatus, { text: string; className: string }> = {
     pending: { text: '待审批', className: 'badge-yellow' },
