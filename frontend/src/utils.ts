@@ -1,4 +1,4 @@
-import { BorrowStatus } from './types';
+import { BorrowStatus, RenewalStatus } from './types';
 
 export function getStatusBadge(status: BorrowStatus, isOverdue?: boolean, isSoonExpiring?: boolean): { text: string; className: string } {
   if (isOverdue && status === 'borrowed') {
@@ -14,6 +14,16 @@ export function getStatusBadge(status: BorrowStatus, isOverdue?: boolean, isSoon
     returned: { text: '已归还', className: 'badge-gray' },
     rejected: { text: '已拒绝', className: 'badge-red' },
     cancelled: { text: '已取消', className: 'badge-gray' },
+  };
+  return map[status];
+}
+
+export function getRenewalStatusBadge(status: RenewalStatus): { text: string; className: string } {
+  const map: Record<RenewalStatus, { text: string; className: string }> = {
+    pending: { text: '续借待审批', className: 'badge-yellow' },
+    approved: { text: '续借已批准', className: 'badge-green' },
+    rejected: { text: '续借已拒绝', className: 'badge-red' },
+    cancelled: { text: '续借已取消', className: 'badge-gray' },
   };
   return map[status];
 }

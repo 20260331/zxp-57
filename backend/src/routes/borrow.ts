@@ -34,11 +34,20 @@ function withDetails(rows: any[]) {
   return rows.filter(r => r && r.id).map(row => {
     const overdue = isOverdue(row.expected_return_date || '', row.status || '');
     const soon = !overdue && isSoonExpiring(row.expected_return_date || '', row.status || '');
+    const renewalStats = db.get(
+      `SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending
+       FROM renewal_requests WHERE borrow_record_id = ?`,
+      [row.id]
+    );
     return {
       ...row,
       is_overdue: overdue,
       is_soon_expiring: soon,
       days_until_return: row.expected_return_date ? daysUntilReturn(row.expected_return_date) : null,
+      has_pending_renewal: (renewalStats?.pending || 0) > 0,
+      renewal_count: renewalStats?.total || 0,
     };
   });
 }
@@ -233,6 +242,7 @@ router.get('/stats/overview', authMiddleware, adminMiddleware, (_req, res) => {
   const availableEquip = db.get("SELECT COUNT(*) as count FROM equipment WHERE status = 'available'");
   const inUseEquip = db.get("SELECT COUNT(*) as count FROM equipment WHERE status = 'in_use'");
   const pendingApprovals = db.get("SELECT COUNT(*) as count FROM borrow_records WHERE status = 'pending'");
+  const pendingRenewals = db.get("SELECT COUNT(*) as count FROM renewal_requests WHERE status = 'pending'");
   const overdue = db.get(`SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowed' AND expected_return_date < DATE('now')`);
   const activeBorrows = db.get("SELECT COUNT(*) as count FROM borrow_records WHERE status = 'borrowed'");
   const soonExpiring = db.get(
@@ -245,6 +255,7 @@ router.get('/stats/overview', authMiddleware, adminMiddleware, (_req, res) => {
     available_equipment: availableEquip.count,
     in_use_equipment: inUseEquip.count,
     pending_approvals: pendingApprovals.count,
+    pending_renewals: pendingRenewals.count,
     overdue_count: overdue.count,
     active_borrows: activeBorrows.count,
     soon_expiring_count: soonExpiring.count,

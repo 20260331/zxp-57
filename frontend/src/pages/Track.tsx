@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
-import { BorrowRecord } from '../types';
-import { formatDate, formatDateTime, daysBetween } from '../utils';
+import { BorrowRecord, RenewalRequest } from '../types';
+import { formatDate, formatDateTime, daysBetween, getRenewalStatusBadge } from '../utils';
 import Modal from '../components/Modal';
 
 export default function Track() {
@@ -11,6 +11,7 @@ export default function Track() {
   const [tab, setTab] = useState<'overdue' | 'soon' | 'borrowed'>('overdue');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<BorrowRecord | null>(null);
+  const [detailRenewals, setDetailRenewals] = useState<RenewalRequest[]>([]);
 
   useEffect(() => {
     loadData();
@@ -30,6 +31,20 @@ export default function Track() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadDetailRenewals = async (record: BorrowRecord) => {
+    try {
+      const res = await api.get('/renewal', { params: { borrow_record_id: record.id } });
+      setDetailRenewals(res.data);
+    } catch (err) {
+      setDetailRenewals([]);
+    }
+  };
+
+  const openDetail = async (record: BorrowRecord) => {
+    setDetail(record);
+    await loadDetailRenewals(record);
   };
 
   const returnItem = async (record: BorrowRecord) => {
@@ -118,6 +133,7 @@ export default function Track() {
               <th>借出时间</th>
               <th>应归还日期</th>
               {(tab === 'overdue' || tab === 'soon') && <th>{tab === 'overdue' ? '逾期天数' : '剩余天数'}</th>}
+              <th>续借状态</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -151,8 +167,17 @@ export default function Track() {
                     </td>
                   )}
                   <td>
+                    {r.has_pending_renewal ? (
+                      <span className="badge badge-yellow">续借审批中</span>
+                    ) : r.renewal_count && r.renewal_count > 0 ? (
+                      <span className="badge badge-purple">已续借{r.renewal_count}次</span>
+                    ) : (
+                      <span style={{ color: '#9ca3af', fontSize: '13px' }}>无</span>
+                    )}
+                  </td>
+                  <td>
                     <div className="actions">
-                      <button className="btn btn-secondary btn-sm" onClick={() => setDetail(r)}>详情</button>
+                      <button className="btn btn-secondary btn-sm" onClick={() => openDetail(r)}>详情</button>
                       <button className="btn btn-success btn-sm" onClick={() => returnItem(r)}>确认归还</button>
                     </div>
                   </td>
@@ -166,7 +191,8 @@ export default function Track() {
       {detail && (
         <Modal
           title="借用详情"
-          onClose={() => setDetail(null)}
+          onClose={() => { setDetail(null); setDetailRenewals([]); }}
+          width="600px"
           footer={
             detail.status === 'borrowed' ? (
               <button className="btn btn-success" onClick={() => returnItem(detail)}>确认归还</button>
@@ -215,6 +241,53 @@ export default function Track() {
             <div className="detail-row">
               <div className="detail-label">批准人</div>
               <div className="detail-value">{detail.approver_name}</div>
+            </div>
+          )}
+          <div className="detail-row">
+            <div className="detail-label">续借状态</div>
+            <div className="detail-value">
+              {detail.has_pending_renewal ? (
+                <span className="badge badge-yellow">续借审批中</span>
+              ) : detail.renewal_count && detail.renewal_count > 0 ? (
+                <span className="badge badge-purple">已续借{detail.renewal_count}次</span>
+              ) : (
+                <span style={{ color: '#9ca3af' }}>暂无续借记录</span>
+              )}
+            </div>
+          </div>
+
+          {detailRenewals.length > 0 && (
+            <div style={{ marginTop: '16px' }}>
+              <div style={{ fontWeight: 600, marginBottom: '12px', color: '#374151' }}>续借历史</div>
+              <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden' }}>
+                <table className="table" style={{ borderRadius: 0, boxShadow: 'none' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>申请时间</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>续借原因</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>原归还日期</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>申请归还日期</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailRenewals.map(rn => {
+                      const badge = getRenewalStatusBadge(rn.status);
+                      return (
+                        <tr key={rn.id}>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>{formatDate(rn.created_at)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rn.reason}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>{formatDate(rn.original_expected_return_date)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px', color: '#1d4ed8', fontWeight: 500 }}>{formatDate(rn.new_expected_return_date)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>
+                            <span className={`badge ${badge.className}`} style={{ fontSize: '11px' }}>{badge.text}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </Modal>

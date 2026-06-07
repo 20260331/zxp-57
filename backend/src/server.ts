@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth';
 import equipmentRoutes from './routes/equipment';
 import borrowRoutes from './routes/borrow';
+import renewalRoutes from './routes/renewal';
 import db from './database';
 
 async function main() {
@@ -21,6 +22,7 @@ async function main() {
   app.use('/api/auth', authRoutes);
   app.use('/api/equipment', equipmentRoutes);
   app.use('/api/borrow', borrowRoutes);
+  app.use('/api/renewal', renewalRoutes);
 
   app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error(err.stack);

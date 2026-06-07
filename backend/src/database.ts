@@ -65,6 +65,25 @@ export async function initDatabase() {
       FOREIGN KEY (user_id) REFERENCES users(id),
       FOREIGN KEY (approved_by) REFERENCES users(id)
     );
+
+    CREATE TABLE IF NOT EXISTS renewal_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      borrow_record_id INTEGER NOT NULL,
+      equipment_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      original_expected_return_date DATE NOT NULL,
+      new_expected_return_date DATE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      approved_by INTEGER,
+      approved_at DATETIME,
+      remarks TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (borrow_record_id) REFERENCES borrow_records(id),
+      FOREIGN KEY (equipment_id) REFERENCES equipment(id),
+      FOREIGN KEY (user_id) REFERENCES users(id),
+      FOREIGN KEY (approved_by) REFERENCES users(id)
+    );
   `);
 
   initDefaultData();

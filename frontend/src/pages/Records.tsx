@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import api from '../api';
-import { BorrowRecord, User } from '../types';
-import { getStatusBadge, formatDate, formatDateTime, daysBetween } from '../utils';
+import { BorrowRecord, User, RenewalRequest } from '../types';
+import { getStatusBadge, getRenewalStatusBadge, formatDate, formatDateTime, daysBetween } from '../utils';
 import Modal from '../components/Modal';
 
 export default function Records() {
@@ -14,6 +14,7 @@ export default function Records() {
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<BorrowRecord | null>(null);
+  const [detailRenewals, setDetailRenewals] = useState<RenewalRequest[]>([]);
   const debounceRef = useRef<any>(null);
 
   useEffect(() => {
@@ -59,6 +60,20 @@ export default function Records() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadDetailRenewals = async (record: BorrowRecord) => {
+    try {
+      const res = await api.get('/renewal', { params: { borrow_record_id: record.id } });
+      setDetailRenewals(res.data);
+    } catch (err) {
+      setDetailRenewals([]);
+    }
+  };
+
+  const openDetail = async (record: BorrowRecord) => {
+    setDetail(record);
+    await loadDetailRenewals(record);
   };
 
   const stats = {
@@ -157,6 +172,7 @@ export default function Records() {
               <th>预计归还</th>
               <th>实际归还</th>
               <th>状态</th>
+              <th>续借</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -178,7 +194,16 @@ export default function Records() {
                   <td>{formatDate(r.actual_return_date)}</td>
                   <td><span className={`badge ${badge.className}`}>{badge.text}</span></td>
                   <td>
-                    <button className="btn btn-secondary btn-sm" onClick={() => setDetail(r)}>详情</button>
+                    {r.has_pending_renewal ? (
+                      <span className="badge badge-yellow">审批中</span>
+                    ) : r.renewal_count && r.renewal_count > 0 ? (
+                      <span className="badge badge-purple">{r.renewal_count}次</span>
+                    ) : (
+                      <span style={{ color: '#9ca3af', fontSize: '13px' }}>-</span>
+                    )}
+                  </td>
+                  <td>
+                    <button className="btn btn-secondary btn-sm" onClick={() => openDetail(r)}>详情</button>
                   </td>
                 </tr>
               );
@@ -188,7 +213,11 @@ export default function Records() {
       )}
 
       {detail && (
-        <Modal title="记录详情" onClose={() => setDetail(null)} width="560px">
+        <Modal
+          title="记录详情"
+          onClose={() => { setDetail(null); setDetailRenewals([]); }}
+          width="600px"
+        >
           <div className="detail-row">
             <div className="detail-label">记录ID</div>
             <div className="detail-value">#{detail.id}</div>
@@ -244,10 +273,56 @@ export default function Records() {
               </span>
             </div>
           </div>
+          <div className="detail-row">
+            <div className="detail-label">续借次数</div>
+            <div className="detail-value">
+              {detail.renewal_count && detail.renewal_count > 0 ? `${detail.renewal_count}次` : '无'}
+              {detail.has_pending_renewal && (
+                <span className="badge badge-yellow" style={{ marginLeft: '8px' }}>续借审批中</span>
+              )}
+            </div>
+          </div>
           {detail.remarks && (
             <div className="detail-row">
               <div className="detail-label">备注</div>
               <div className="detail-value">{detail.remarks}</div>
+            </div>
+          )}
+
+          {detailRenewals.length > 0 && (
+            <div style={{ marginTop: '16px' }}>
+              <div style={{ fontWeight: 600, marginBottom: '12px', color: '#374151' }}>续借历史</div>
+              <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden' }}>
+                <table className="table" style={{ borderRadius: 0, boxShadow: 'none' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>申请时间</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>续借原因</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>原归还日期</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>申请归还日期</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>审批人</th>
+                      <th style={{ fontSize: '12px', padding: '8px 12px' }}>状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailRenewals.map(rn => {
+                      const badge = getRenewalStatusBadge(rn.status);
+                      return (
+                        <tr key={rn.id}>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>{formatDate(rn.created_at)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rn.reason}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>{formatDate(rn.original_expected_return_date)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px', color: '#1d4ed8', fontWeight: 500 }}>{formatDate(rn.new_expected_return_date)}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>{rn.approver_name || '-'}</td>
+                          <td style={{ fontSize: '13px', padding: '8px 12px' }}>
+                            <span className={`badge ${badge.className}`} style={{ fontSize: '11px' }}>{badge.text}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </Modal>
