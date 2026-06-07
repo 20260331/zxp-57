@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
 import { BorrowRecord, RenewalRequest } from '../types';
-import { getStatusBadge, getRenewalStatusBadge, formatDate, formatDateTime } from '../utils';
+import { getStatusBadge, getRenewalStatusBadge, formatDate, formatDateTime, todayLocalStr, addDaysLocal, compareDateStr } from '../utils';
 import Modal from '../components/Modal';
 
 export default function MyRequests() {
@@ -69,9 +69,10 @@ export default function MyRequests() {
   const openRenewalModal = (record: BorrowRecord) => {
     setRenewalRecord(record);
     setRenewalReason('');
-    const d = new Date(record.expected_return_date);
-    d.setDate(d.getDate() + 7);
-    setRenewalDate(d.toISOString().split('T')[0]);
+    const today = todayLocalStr();
+    const origPlusOne = addDaysLocal(record.expected_return_date, 1);
+    const minDate = compareDateStr(today, origPlusOne) > 0 ? today : origPlusOne;
+    setRenewalDate(addDaysLocal(minDate, 6));
     setShowRenewalModal(true);
     setRenewalError('');
   };
@@ -85,11 +86,24 @@ export default function MyRequests() {
       setRenewalError('请选择新的预计归还日期');
       return;
     }
+    if (!renewalRecord) return;
+
+    const today = todayLocalStr();
+    const origPlusOne = addDaysLocal(renewalRecord.expected_return_date, 1);
+    if (compareDateStr(renewalDate, today) < 0) {
+      setRenewalError('新的归还日期不能早于今天');
+      return;
+    }
+    if (compareDateStr(renewalDate, renewalRecord.expected_return_date) <= 0) {
+      setRenewalError('新的归还日期必须晚于当前预计归还日期');
+      return;
+    }
+
     setRenewalSubmitting(true);
     setRenewalError('');
     try {
       await api.post('/renewal', {
-        borrow_record_id: renewalRecord!.id,
+        borrow_record_id: renewalRecord.id,
         reason: renewalReason,
         new_expected_return_date: renewalDate,
       });
@@ -468,7 +482,11 @@ export default function MyRequests() {
               type="date"
               className="input form-control"
               value={renewalDate}
-              min={new Date().toISOString().split('T')[0]}
+              min={(() => {
+                const today = todayLocalStr();
+                const origPlusOne = addDaysLocal(renewalRecord.expected_return_date, 1);
+                return compareDateStr(today, origPlusOne) > 0 ? today : origPlusOne;
+              })()}
               onChange={(e) => setRenewalDate(e.target.value)}
             />
           </div>

@@ -6,21 +6,32 @@ const router = Router();
 
 const SOON_EXPIRING_DAYS = 3;
 
+function normalizeDate(dateStr: string): Date {
+  const d = new Date(dateStr);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function today(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function addDays(date: Date, days: number): Date {
+  const d = new Date(date);
+  d.setDate(d.getDate() + days);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 function isOverdue(expectedReturnDate: string, status: string): boolean {
   if (status !== 'borrowed') return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const expected = new Date(expectedReturnDate);
-  expected.setHours(0, 0, 0, 0);
-  return expected < today;
+  return normalizeDate(expectedReturnDate) < today();
 }
 
 function daysUntilReturn(expectedReturnDate: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const expected = new Date(expectedReturnDate);
-  expected.setHours(0, 0, 0, 0);
-  return Math.ceil((expected.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.ceil((normalizeDate(expectedReturnDate).getTime() - today().getTime()) / (1000 * 60 * 60 * 24));
 }
 
 function isSoonExpiring(expectedReturnDate: string, status: string): boolean {
@@ -104,9 +115,17 @@ router.post('/', authMiddleware, (req, res) => {
     return res.status(400).json({ error: '仅借用中的设备可以申请续借' });
   }
 
-  const newDate = new Date(new_expected_return_date);
-  const origDate = new Date(borrowRecord.expected_return_date);
-  if (newDate <= origDate) {
+  const newDate = normalizeDate(new_expected_return_date);
+  const origDate = normalizeDate(borrowRecord.expected_return_date);
+  const t = today();
+
+  if (newDate < t) {
+    return res.status(400).json({ error: '新的归还日期不能早于今天' });
+  }
+  if (newDate.getTime() === origDate.getTime()) {
+    return res.status(400).json({ error: '新的归还日期必须晚于当前预计归还日期' });
+  }
+  if (newDate < origDate) {
     return res.status(400).json({ error: '新的归还日期必须晚于当前预计归还日期' });
   }
 
@@ -139,6 +158,11 @@ router.post('/:id/approve', authMiddleware, adminMiddleware, (req, res) => {
   }
   if (record.status !== 'pending') {
     return res.status(400).json({ error: '该续借申请状态不允许审批' });
+  }
+
+  const newDate = normalizeDate(record.new_expected_return_date);
+  if (newDate < today()) {
+    return res.status(400).json({ error: '申请的续借归还日期已过期，无法批准，请取消后重新申请' });
   }
 
   db.run(

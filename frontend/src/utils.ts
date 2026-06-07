@@ -38,6 +38,38 @@ export function getEquipmentStatusBadge(status: string): { text: string; classNa
   return map[status] || { text: status, className: 'badge-gray' };
 }
 
+export function pad2(n: number): string {
+  return n < 10 ? `0${n}` : `${n}`;
+}
+
+export function toLocalDateStr(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+export function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function addDaysLocal(dateStr: string, days: number): string {
+  const d = parseLocalDate(dateStr);
+  d.setDate(d.getDate() + days);
+  return toLocalDateStr(d);
+}
+
+export function todayLocalStr(): string {
+  return toLocalDateStr(new Date());
+}
+
+export function compareDateStr(a: string, b: string): number {
+  const da = parseLocalDate(a);
+  const db = parseLocalDate(b);
+  da.setHours(0, 0, 0, 0);
+  db.setHours(0, 0, 0, 0);
+  if (da.getTime() === db.getTime()) return 0;
+  return da < db ? -1 : 1;
+}
+
 export function formatDate(dateStr: string | null): string {
   if (!dateStr) return '-';
   const d = new Date(dateStr);
