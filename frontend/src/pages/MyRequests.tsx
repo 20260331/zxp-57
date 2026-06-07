@@ -67,6 +67,10 @@ export default function MyRequests() {
   };
 
   const openRenewalModal = (record: BorrowRecord) => {
+    if (record.is_overdue) {
+      alert('该借用已逾期，请先归还设备后再重新申请借用');
+      return;
+    }
     setRenewalRecord(record);
     setRenewalReason('');
     const today = todayLocalStr();
@@ -89,7 +93,10 @@ export default function MyRequests() {
     if (!renewalRecord) return;
 
     const today = todayLocalStr();
-    const origPlusOne = addDaysLocal(renewalRecord.expected_return_date, 1);
+    if (compareDateStr(today, renewalRecord.expected_return_date) > 0) {
+      setRenewalError('该借用已逾期，请先归还设备后再重新申请借用');
+      return;
+    }
     if (compareDateStr(renewalDate, today) < 0) {
       setRenewalError('新的归还日期不能早于今天');
       return;
@@ -217,7 +224,7 @@ export default function MyRequests() {
                       <td>
                         <div className="actions">
                           <button className="btn btn-secondary btn-sm" onClick={() => setDetail(r)}>详情</button>
-                          {r.status === 'borrowed' && !r.has_pending_renewal && (
+                          {r.status === 'borrowed' && !r.is_overdue && !r.has_pending_renewal && (
                             <button className="btn btn-warning btn-sm" onClick={() => openRenewalModal(r)}>申请续借</button>
                           )}
                           {['pending', 'approved'].includes(r.status) && (

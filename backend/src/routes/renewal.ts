@@ -119,6 +119,9 @@ router.post('/', authMiddleware, (req, res) => {
   const origDate = normalizeDate(borrowRecord.expected_return_date);
   const t = today();
 
+  if (t > origDate) {
+    return res.status(400).json({ error: '该借用已逾期，请先归还设备后再重新申请借用' });
+  }
   if (newDate < t) {
     return res.status(400).json({ error: '新的归还日期不能早于今天' });
   }
